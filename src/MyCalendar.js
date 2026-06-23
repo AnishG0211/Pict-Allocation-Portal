@@ -1,11 +1,11 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Calendar as BigCalendar, momentLocalizer, Views } from "react-big-calendar";
 import moment from "moment";
 import "react-big-calendar/lib/css/react-big-calendar.css";
 import { Modal, Button, Form, Navbar, Container, Row, Col } from "react-bootstrap";
-import 'bootstrap/dist/css/bootstrap.min.css';
-import { LogOut } from "lucide-react"; // Import the LogOut icon
+import { LogOut, Check, Edit, X, Clock, CheckCircle } from "lucide-react"; // Icons
 import logo from './assets/images/logo.png';
+import { fetchEvents, fetchVenues } from './services/api';
 
 const localizer = momentLocalizer(moment);
 
@@ -18,50 +18,12 @@ const AVAILABLE_ROOMS = [
   "Room 505 - Project Room"
 ];
 
-// Updated Header Component with PICT logo
-const Header = ({ onSignOut }) => {
-  return (
-    <Navbar bg="light" expand="lg" className="mb-3">
-      <Container fluid>
-        <Navbar.Brand className="d-flex align-items-center">
-         {/* PICT Logo added to the left side of the header */}
-<img 
-  src={logo}
-  alt="PICT Logo" 
-  height="50px" 
-  className="me-2"
-/>
-          <strong>PICT Calendar</strong>
-        </Navbar.Brand>
-        <Button 
-          variant="danger" 
-          size="sm" 
-          onClick={onSignOut}
-          style={{ 
-            borderRadius: "0%",
-            width: "100px",
-            height: "35px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: "14px",
-            boxShadow: "0 2px 4px rgba(0,0,0,0.2)",
-            transition: "all 0.2s ease-in-out",
-            padding: "0 10px"
-          }}
-          title="Logout"
-        >
-          <LogOut size={16} className="me-1" /> {/* Added logout icon */}
-          Logout
-        </Button>
-      </Container>
-    </Navbar>
-  );
-};
+// Removed redundant Header component because Navbar.jsx handles it globally
 
 // YearlyCalendar Component
-const YearlyCalendar = ({ events, onSelectDay }) => {
+const YearlyCalendar = ({ date, events, localizer, onDrillDown }) => {
   const months = moment.months();
+  const year = moment(date).year();
 
   return (
     <div style={{ 
@@ -71,18 +33,17 @@ const YearlyCalendar = ({ events, onSelectDay }) => {
       padding: "20px" 
     }}>
       {months.map((month, monthIndex) => {
-        const startOfMonth = moment().month(monthIndex).startOf("month");
+        const startOfMonth = moment(date).month(monthIndex).startOf("month");
         const daysInMonth = startOfMonth.daysInMonth();
         const daysArray = Array.from({ length: daysInMonth }, (_, i) => i + 1);
-        const monthEvents = events.filter(event => moment(event.start).month() === monthIndex);
+        const monthEvents = events.filter(event => moment(event.start).year() === year && moment(event.start).month() === monthIndex);
 
         return (
           <div 
             key={month} 
+            className="glass-panel"
             style={{ 
-              border: "1px solid #ccc", 
-              padding: "10px", 
-              borderRadius: "8px", 
+              padding: "15px", 
               textAlign: "center" 
             }}
           >
@@ -97,11 +58,10 @@ const YearlyCalendar = ({ events, onSelectDay }) => {
                 const hasEvents = eventsForDay.length > 0;
                 
                 // Determine background color based on event status
-                // If multiple events with different statuses, prioritize Pending
                 const hasPending = eventsForDay.some(event => event.status === "Pending");
                 const eventStatus = hasEvents 
-                  ? (hasPending ? "#ffcccb" : "#90EE90") 
-                  : "#f0f0f0";
+                  ? (hasPending ? "rgba(245, 158, 11, 0.3)" : "rgba(16, 185, 129, 0.3)") 
+                  : "rgba(255, 255, 255, 0.05)";
 
                 const tooltipContent = hasEvents 
                   ? eventsForDay.map(event => 
@@ -118,6 +78,7 @@ const YearlyCalendar = ({ events, onSelectDay }) => {
                       borderRadius: "5px", 
                       cursor: "pointer", 
                       position: "relative",
+                      border: hasEvents ? "1px solid rgba(255,255,255,0.2)" : "1px solid transparent",
                       transition: "all 0.2s ease-in-out",
                       ':hover': {
                         transform: "scale(1.1)",
@@ -125,8 +86,8 @@ const YearlyCalendar = ({ events, onSelectDay }) => {
                       }
                     }}
                     onClick={() => {
-                      const selectedDate = moment().month(monthIndex).date(day).toDate();
-                      onSelectDay(selectedDate);
+                      const selectedDate = moment(date).month(monthIndex).date(day).toDate();
+                      if (onDrillDown) onDrillDown(selectedDate, 'day');
                     }}
                     title={tooltipContent}
                   >
@@ -155,35 +116,52 @@ const YearlyCalendar = ({ events, onSelectDay }) => {
   );
 };
 
+YearlyCalendar.title = (date, { localizer }) => {
+  return localizer.format(date, 'YYYY');
+};
+
+YearlyCalendar.navigate = (date, action) => {
+  switch (action) {
+    case 'PREV':
+      return moment(date).subtract(1, 'year').toDate();
+    case 'NEXT':
+      return moment(date).add(1, 'year').toDate();
+    default:
+      return date;
+  }
+};
+
 // Sidebar Component
+
 const Sidebar = ({ events, approveEvent, modifyEvent, cancelEvent }) => {
   const formatEventTime = (start, end) => {
     return `${moment(start).format('HH:mm')} - ${moment(end).format('HH:mm')}`;
   };
 
   return (
-    <div style={{ 
-      width: "300px", 
-      padding: "20px", 
-      borderRight: "1px solid #ccc", 
-      backgroundColor: "#f8f9fa", 
-      height: "calc(100vh - 56px)", 
-      overflowY: "auto" 
+    <div className="glass-panel" style={{ 
+      width: "320px", 
+      padding: "24px", 
+      borderRight: "1px solid var(--panel-border)", 
+      height: "calc(100vh - 100px)", 
+      overflowY: "auto",
+      margin: "0 20px 20px 20px",
+      borderRadius: "20px"
     }}>
       {/* Pending Requests Section */}
       <div style={{ marginBottom: "30px" }}>
-        <h4 style={{ 
-          fontSize: "18px", 
+        <h4 className="d-flex align-items-center gap-2" style={{ 
+          fontSize: "16px", 
           fontWeight: "600", 
-          color: "#333", 
+          color: "var(--text-primary)", 
           marginBottom: "15px", 
-          borderBottom: "2px solid #ffc107", 
-          paddingBottom: "5px" 
+          paddingBottom: "10px",
+          borderBottom: "1px solid rgba(255,255,255,0.1)"
         }}>
-          Pending Requests
+          <Clock size={18} className="text-warning" /> Pending Requests
         </h4>
         {events.filter(event => event.status === "Pending").length === 0 && (
-          <div style={{ color: "#666", fontSize: "14px", fontStyle: "italic" }}>
+          <div style={{ color: "var(--text-muted)", fontSize: "14px", fontStyle: "italic", textAlign: "center", padding: "20px 0" }}>
             No pending requests
           </div>
         )}
@@ -191,47 +169,48 @@ const Sidebar = ({ events, approveEvent, modifyEvent, cancelEvent }) => {
           <div 
             key={index} 
             style={{ 
-              padding: "10px", 
-              marginBottom: "10px", 
-              backgroundColor: "#fff", 
-              borderRadius: "8px", 
-              boxShadow: "0 2px 4px rgba(0, 0, 0, 0.1)", 
-              borderLeft: "4px solid #ffc107" 
+              padding: "16px", 
+              marginBottom: "12px", 
+              backgroundColor: "rgba(0,0,0,0.3)", 
+              borderRadius: "12px", 
+              borderLeft: "4px solid var(--warning)",
+              transition: "var(--transition-fast)"
             }}
+            className="hover-lift"
           >
-            <div style={{ fontWeight: "500", color: "#333" }}>
-              {event.title} ({event.club})
+            <div style={{ fontWeight: "600", color: "var(--text-primary)", fontSize: "15px" }}>
+              {event.title}
             </div>
-            <div style={{ fontSize: "14px", color: "#666", marginTop: "5px" }}>
-              Time: {formatEventTime(event.start, event.end)}<br />
-              Date: {moment(event.start).format('MMM DD, YYYY')}<br />
-              Room: {event.room}<br />
-              Reason: {event.reason}
+            <div style={{ fontSize: "12px", color: "var(--accent-primary)", marginBottom: "8px", fontWeight: "500" }}>
+              {event.club}
             </div>
-            <div style={{ marginTop: "8px" }}>
-              <Button 
-                size="sm" 
-                variant="success" 
+            <div style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "5px", lineHeight: "1.5" }}>
+              <Clock size={12} className="me-1 d-inline"/> {formatEventTime(event.start, event.end)}<br />
+              <div className="mt-1">{moment(event.start).format('MMM DD, YYYY')}</div>
+              <div className="mt-1 text-white opacity-75">{event.room}</div>
+            </div>
+            <div className="d-flex gap-2 mt-3">
+              <button 
+                className="btn btn-sm d-flex align-items-center justify-content-center flex-grow-1"
+                style={{ background: 'var(--success-bg)', color: 'var(--success)', border: '1px solid rgba(16,185,129,0.3)', borderRadius: '6px' }}
                 onClick={() => approveEvent(event)}
-                style={{ marginRight: "5px" }}
               >
-                Approve
-              </Button>
-              <Button 
-                size="sm" 
-                variant="warning" 
+                <Check size={14} />
+              </button>
+              <button 
+                className="btn btn-sm d-flex align-items-center justify-content-center flex-grow-1"
+                style={{ background: 'rgba(255,255,255,0.1)', color: 'white', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '6px' }}
                 onClick={() => modifyEvent(event)}
-                style={{ marginRight: "5px" }}
               >
-                Modify
-              </Button>
-              <Button 
-                size="sm" 
-                variant="danger" 
+                <Edit size={14} />
+              </button>
+              <button 
+                className="btn btn-sm d-flex align-items-center justify-content-center flex-grow-1"
+                style={{ background: 'var(--danger-bg)', color: 'var(--danger)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '6px' }}
                 onClick={() => cancelEvent(event)}
               >
-                Cancel
-              </Button>
+                <X size={14} />
+              </button>
             </div>
           </div>
         ))}
@@ -239,18 +218,18 @@ const Sidebar = ({ events, approveEvent, modifyEvent, cancelEvent }) => {
 
       {/* Approved Requests Section */}
       <div>
-        <h4 style={{ 
-          fontSize: "18px", 
+        <h4 className="d-flex align-items-center gap-2" style={{ 
+          fontSize: "16px", 
           fontWeight: "600", 
-          color: "#333", 
+          color: "var(--text-primary)", 
           marginBottom: "15px", 
-          borderBottom: "2px solid #28a745", 
-          paddingBottom: "5px" 
+          paddingBottom: "10px",
+          borderBottom: "1px solid rgba(255,255,255,0.1)"
         }}>
-          Approved Requests
+          <CheckCircle size={18} className="text-success" /> Approved Requests
         </h4>
         {events.filter(event => event.status === "Approved").length === 0 && (
-          <div style={{ color: "#666", fontSize: "14px", fontStyle: "italic" }}>
+          <div style={{ color: "var(--text-muted)", fontSize: "14px", fontStyle: "italic", textAlign: "center", padding: "20px 0" }}>
             No approved requests
           </div>
         )}
@@ -258,39 +237,39 @@ const Sidebar = ({ events, approveEvent, modifyEvent, cancelEvent }) => {
           <div 
             key={index} 
             style={{ 
-              padding: "10px", 
-              marginBottom: "10px", 
-              backgroundColor: "#fff", 
-              borderRadius: "8px", 
-              boxShadow: "0 2px 4px rgba(0, 0, 0, 0.1)", 
-              borderLeft: "4px solid #28a745" 
+              padding: "16px", 
+              marginBottom: "12px", 
+              backgroundColor: "rgba(0,0,0,0.3)", 
+              borderRadius: "12px", 
+              borderLeft: "4px solid var(--success)",
+              transition: "var(--transition-fast)"
             }}
           >
-            <div style={{ fontWeight: "500", color: "#333" }}>
-              {event.title} ({event.club})
+            <div style={{ fontWeight: "600", color: "var(--text-primary)", fontSize: "15px" }}>
+              {event.title}
             </div>
-            <div style={{ fontSize: "14px", color: "#666", marginTop: "5px" }}>
-              Time: {formatEventTime(event.start, event.end)}<br />
-              Date: {moment(event.start).format('MMM DD, YYYY')}<br />
-              Room: {event.room}<br />
-              Reason: {event.reason}
+            <div style={{ fontSize: "12px", color: "var(--accent-primary)", marginBottom: "8px", fontWeight: "500" }}>
+              {event.club}
             </div>
-            <div style={{ marginTop: "8px" }}>
-              <Button 
-                size="sm" 
-                variant="warning" 
+            <div style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "5px", lineHeight: "1.5" }}>
+              <Clock size={12} className="me-1 d-inline"/> {formatEventTime(event.start, event.end)}<br />
+              <div className="mt-1 text-white opacity-75">{event.room}</div>
+            </div>
+            <div className="d-flex gap-2 mt-3">
+              <button 
+                className="btn btn-sm d-flex align-items-center justify-content-center flex-grow-1"
+                style={{ background: 'rgba(255,255,255,0.1)', color: 'white', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '6px' }}
                 onClick={() => modifyEvent(event)}
-                style={{ marginRight: "5px" }}
               >
-                Modify
-              </Button>
-              <Button 
-                size="sm" 
-                variant="danger" 
+                <Edit size={14} />
+              </button>
+              <button 
+                className="btn btn-sm d-flex align-items-center justify-content-center flex-grow-1"
+                style={{ background: 'var(--danger-bg)', color: 'var(--danger)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '6px' }}
                 onClick={() => cancelEvent(event)}
               >
-                Cancel
-              </Button>
+                <X size={14} />
+              </button>
             </div>
           </div>
         ))}
@@ -329,49 +308,39 @@ const MonthEventComponent = ({ event }) => (
 
 // Main Calendar Component
 const MyCalendar = () => {
-  const [events, setEvents] = useState([
-    {
-      id: 1,
-      title: "Meeting",
-      club: "Tech Club",
-      reason: "Discussion",
-      room: "Room 101 - Conference Hall",
-      start: new Date(2024, 1, 15, 10, 30),
-      end: new Date(2024, 1, 15, 11, 45),
-      status: "Pending"
-    },
-    {
-      id: 2,
-      title: "Workshop",
-      club: "Design Club",
-      reason: "Training",
-      room: "Room 202 - Seminar Hall",
-      start: new Date(2024, 2, 20, 14, 15),
-      end: new Date(2024, 2, 20, 16, 30),
-      status: "Approved"
-    },
-    // Adding more sample events to demonstrate multiple events on same day
-    {
-      id: 3,
-      title: "Seminar",
-      club: "AI Club",
-      reason: "Guest Lecture",
-      room: "Room 404 - Auditorium",
-      start: new Date(2024, 2, 20, 10, 0),
-      end: new Date(2024, 2, 20, 12, 0),
-      status: "Pending"
-    },
-    {
-      id: 4,
-      title: "Hackathon",
-      club: "Coding Club",
-      reason: "Competition",
-      room: "Room 303 - Computer Lab",
-      start: new Date(2024, 2, 20, 18, 0),
-      end: new Date(2024, 2, 20, 22, 0),
-      status: "Approved"
-    }
-  ]);
+  const [events, setEvents] = useState([]);
+  const [venues, setVenues] = useState([]);
+
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const [eventsData, venuesData] = await Promise.all([
+          fetchEvents(),
+          fetchVenues()
+        ]);
+        setVenues(venuesData);
+        
+        const mappedEvents = eventsData.map(e => {
+          const venue = venuesData.find(v => v.id === e.venueId);
+          return {
+            id: e.id,
+            title: e.title,
+            club: e.club || 'N/A',
+            reason: e.reason || '',
+            room: venue ? venue.displayName : 'Unknown Room',
+            start: new Date(e.startTime),
+            end: new Date(e.endTime),
+            status: e.status || 'Pending'
+          };
+        });
+        
+        setEvents(mappedEvents);
+      } catch (err) {
+        console.error("Failed to load calendar data:", err);
+      }
+    };
+    loadData();
+  }, []);
 
   const [currentView, setCurrentView] = useState(Views.DAY);
   const [showModal, setShowModal] = useState(false);
@@ -449,19 +418,37 @@ const MyCalendar = () => {
         return;
       }
 
-      const eventToAdd = {
-        ...newEvent,
-        start: startDateTime,
-        end: endDateTime,
-        status: newEvent.id ? newEvent.status : "Pending",
-        id: newEvent.id || Date.now()
+      const venue = venues.find(v => v.displayName === newEvent.room) || venues[0];
+      const eventPayload = {
+        title: newEvent.title,
+        club: newEvent.club,
+        reason: newEvent.reason,
+        venueId: venue ? venue.id : 1,
+        startTime: startDateTime.toISOString(),
+        endTime: endDateTime.toISOString(),
+        status: newEvent.status || "Pending"
       };
 
-      if (newEvent.id) {
-        setEvents(events.map(e => e.id === eventToAdd.id ? eventToAdd : e));
-      } else {
-        setEvents([...events, eventToAdd]);
-      }
+      // Call API to save to DB (we won't wait for it to visually update immediately for snappiness, or we could)
+      import('./services/api').then(({ createEvent }) => {
+        createEvent(eventPayload).then(savedEvent => {
+          const eventToAdd = {
+            ...newEvent,
+            id: savedEvent.id,
+            start: startDateTime,
+            end: endDateTime,
+            status: savedEvent.status
+          };
+          if (newEvent.id) {
+            setEvents(events.map(e => e.id === eventToAdd.id ? eventToAdd : e));
+          } else {
+            setEvents([...events, eventToAdd]);
+          }
+        }).catch(err => {
+          console.error("Failed to save event to database:", err);
+          alert("Failed to save event. Please check connection.");
+        });
+      });
 
       setShowModal(false);
       setNewEvent({
@@ -561,7 +548,6 @@ Status: ${event.status}`;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
-      <Header onSignOut={handleSignOut} />
       
       <div style={{ display: "flex", flex: 1 }}>
         <Sidebar 
@@ -572,62 +558,26 @@ Status: ${event.status}`;
         />
         
         <div style={{ flex: 1, padding: "20px" }}>
-          <div style={{ marginBottom: "20px" }}>
-            <Button 
-              variant={currentView === Views.DAY ? "primary" : "outline-primary"} 
-              onClick={() => setCurrentView(Views.DAY)}
-              className="me-2"
-              style={{ borderRadius: "20px", paddingLeft: "15px", paddingRight: "15px" }}
-            >
-              Day View
-            </Button>
-            <Button 
-              variant={currentView === Views.WEEK ? "primary" : "outline-primary"} 
-              onClick={() => setCurrentView(Views.WEEK)}
-              className="me-2"
-              style={{ borderRadius: "20px", paddingLeft: "15px", paddingRight: "15px" }}
-            >
-              Week View
-            </Button>
-            <Button 
-              variant={currentView === Views.MONTH ? "primary" : "outline-primary"} 
-              onClick={() => setCurrentView(Views.MONTH)}
-              className="me-2"
-              style={{ borderRadius: "20px", paddingLeft: "15px", paddingRight: "15px" }}
-            >
-              Month View
-            </Button>
-            <Button 
-              variant={currentView === "year" ? "primary" : "outline-primary"} 
-              onClick={() => setCurrentView("year")}
-              style={{ borderRadius: "20px", paddingLeft: "15px", paddingRight: "15px" }}
-            >
-              Year View
-            </Button>
-          </div>
-
-          {currentView === "year" ? (
-            <YearlyCalendar 
-              events={events} 
-              onSelectDay={handleSelectDay} 
-            />
-          ) : (
-            <BigCalendar
-              localizer={localizer}
-              events={events}
-              startAccessor="start"
-              endAccessor="end"
-              selectable
-              onSelectSlot={handleSelectSlot}
-              views={[Views.DAY, Views.WEEK, Views.MONTH]}
-              view={currentView}
-              date={selectedDate}
-              onNavigate={date => setSelectedDate(date)}
+          <BigCalendar
+            localizer={localizer}
+            events={events}
+            startAccessor="start"
+            endAccessor="end"
+            selectable
+            onSelectSlot={handleSelectSlot}
+            views={{ day: true, week: true, month: true, year: YearlyCalendar }}
+            view={currentView}
+            onView={view => setCurrentView(view)}
+            date={selectedDate}
+            onNavigate={date => setSelectedDate(date)}
               eventPropGetter={eventStyleGetter}
               min={moment().hours(0).minutes(0).seconds(0).toDate()}
               max={moment().hours(23).minutes(59).seconds(59).toDate()}
               step={60}
               timeslots={1}
+              messages={{
+                year: 'Year'
+              }}
               formats={{
                 timeGutterFormat: 'HH:00',
                 eventTimeRangeFormat: () => '' // Removes duplicate time display
@@ -779,16 +729,16 @@ Status: ${event.status}`;
         </Modal.Body>
         <Modal.Footer>
           <Button 
-            variant="secondary" 
+            variant="link" 
+            className="btn-outline-premium text-decoration-none"
             onClick={() => setShowModal(false)}
-            style={{ borderRadius: "20px" }}
           >
             Cancel
           </Button>
           <Button 
-            variant="primary" 
+            variant="link" 
+            className="btn-premium text-decoration-none"
             onClick={handleBookSlot}
-            style={{ borderRadius: "20px" }}
           >
             {newEvent.id ? 'Update Booking' : 'Request Booking'}
           </Button>

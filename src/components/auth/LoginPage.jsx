@@ -1,219 +1,182 @@
 import React, { useState } from 'react';
-import { Container, Card, Form, Button, Alert, Row, Col } from 'react-bootstrap';
 import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff } from 'lucide-react';
-import bcrypt from 'bcryptjs';
-import { useAuth } from '../../hooks/useAuth';
+import { Form, Alert, Container, Row, Col } from 'react-bootstrap';
+import { useAuth } from './AuthContext';
+import { Lock, User, LogIn, CalendarDays } from 'lucide-react';
 import pictLogo from '../../assets/images/pict-logo.png';
-import './LoginPage.css';
 
 const LoginPage = () => {
-  const { login } = useAuth();
-  const navigate = useNavigate();
-  const [formData, setFormData] = useState({
+  const [credentials, setCredentials] = useState({
     role: '',
     uniqueId: '',
-    password: '',
+    password: ''
   });
-
-  const [showPassword, setShowPassword] = useState(false);
-  const [showRecovery, setShowRecovery] = useState(false);
-  const [phoneNumber, setPhoneNumber] = useState('');
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [loading, setLoading] = useState(false);
+  
+  const { login } = useAuth();
+  const navigate = useNavigate();
 
-  const roles = [
-    { value: 'hod', label: 'HOD' },
-    { value: 'clubs', label: 'Clubs' },
-    { value: 'principal', label: 'Principal' },
-    { value: 'tnp', label: 'TNP' },
-    { value: 'dean', label: 'Dean' }
-  ];
-
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
-    setError('');
+  const handleChange = (e) => {
+    setCredentials({ ...credentials, [e.target.name]: e.target.value });
   };
 
-  const handleLogin = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    setSuccess('');
-
-    if (!formData.role || !formData.uniqueId || !formData.password) {
-      setError('Please fill in all fields');
-      return;
-    }
+    setLoading(true);
 
     try {
-      const hashedPassword = await bcrypt.hash(formData.password, 10);
-      console.log('Login attempt with:', {
-        ...formData,
-        password: hashedPassword
-      });
-
-      await login({
-        id: formData.uniqueId,
-        role: formData.role,
-        department: 'department'
-      });
-
-      setSuccess('Login successful!');
-      setTimeout(() => navigate('/calendar'), 1000);
+      const result = await login(credentials.uniqueId, credentials.password, credentials.role);
+      if (result.success) {
+        navigate('/calendar');
+      } else {
+        setError(result.error || 'Login failed. Please verify all credentials match exactly.');
+      }
     } catch (err) {
-      setError('Login failed. Please try again.');
-    }
-  };
-
-  const handlePasswordRecovery = async (e) => {
-    e.preventDefault();
-    setError('');
-    setSuccess('');
-
-    if (!phoneNumber) {
-      setError('Please enter your phone number');
-      return;
-    }
-
-    try {
-      console.log('Password recovery requested for:', phoneNumber);
-      setSuccess('Recovery instructions sent to your phone');
-    } catch (err) {
-      setError('Password recovery failed. Please try again.');
+      setError('An unexpected error occurred. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <Container fluid className="login-container min-vh-100">
-      {/* Added Calendar Header */}
-      <div className="calendar-header text-center py-3">
-        <h1 className="calendar-title">PICT Calendar</h1>
-      </div>
+    <Container fluid className="min-vh-100 d-flex align-items-center px-4 px-lg-5">
+      <Row className="w-100 m-0 align-items-center">
+        
+        {/* PICT Branding Left Side */}
+        <Col lg={7} className="d-none d-lg-flex flex-column justify-content-center h-100 m-0 p-0">
+          <div className="d-flex flex-column justify-content-center align-items-center h-100 w-100 p-5 text-center">
+            
+            {/* Description Text Above Logo */}
+            <h4 className="text-white fw-medium mb-5 px-4" style={{ lineHeight: '1.5', maxWidth: '90%', fontSize: '1.4rem', opacity: '0.9' }}>
+              The centralized platform for scheduling and booking institutional venues at PICT.
+            </h4>
 
-      <Row className="min-vh-100 align-items-center">
-        <Col md={5} className="d-flex justify-content-center align-items-center logo-section">
-          <div className="text-center">
-            <img
-              src={pictLogo}
-              alt="PICT Logo"
-              
-              className="pict-logo mb-4"
-            />
-            <h2 className="institution-name mt-3">Pune Institute of Computer Technology</h2>
-            <p className="institution-subtitle">An Autonomous Institute of Government of Maharashtra</p>
+            {/* Logo cropped natively to a circle */}
+            <div className="mb-4">
+              <img 
+                src={pictLogo} 
+                alt="PICT Logo" 
+                className="rounded-circle shadow-lg" 
+                style={{ width: '150px', height: '150px', objectFit: 'cover', border: '3px solid rgba(255,255,255,0.2)' }} 
+              />
+            </div>
+            
+            {/* Text Content */}
+            <h5 className="mb-2" style={{ color: '#ff6b6b', fontWeight: '600', fontSize: '1.2rem', letterSpacing: '0.5px' }}>
+              Society for Computer Technology and Research's
+            </h5>
+            <h1 className="mb-3 text-white" style={{ fontWeight: '900', fontSize: '3rem', letterSpacing: '1px', lineHeight: '1.2', textShadow: '0 4px 15px rgba(0,0,0,0.3)' }}>
+              PUNE INSTITUTE OF <br /> COMPUTER TECHNOLOGY
+            </h1>
+            <h6 className="mb-4" style={{ color: '#ff6b6b', fontWeight: '500', fontSize: '1.1rem', opacity: '0.9' }}>
+              (An Autonomous Institute affiliated to Savitribai Phule Pune University)
+            </h6>
+            
+            <div className="d-inline-block px-4 py-2 rounded-pill bg-dark bg-opacity-50 border border-secondary border-opacity-25 mt-2">
+              <p className="mb-0" style={{ color: '#ff8787', fontWeight: '500', fontSize: '0.95rem', letterSpacing: '0.5px' }}>
+                AICTE APPROVED <span className="text-secondary mx-2 opacity-50">|</span> 
+                ISO 9001:2015 <span className="text-secondary mx-2 opacity-50">|</span> 
+                NAAC A+ Grade <span className="text-secondary mx-2 opacity-50">|</span> 
+                NBA [All Eligible UG Programs]
+              </p>
+            </div>
           </div>
         </Col>
-        
-        <Col md={7} className="d-flex justify-content-center">
-          <Card className="login-card shadow">
-            <Card.Header as="h5" className="text-center text-white">
-              Institution Login
-            </Card.Header>
-            <Card.Body className="p-4">
-              {!showRecovery ? (
-                <Form onSubmit={handleLogin}>
-                  <Form.Group className="mb-3">
-                    <Form.Label>Role</Form.Label>
-                    <Form.Select
-                      name="role"
-                      value={formData.role}
-                      onChange={handleInputChange}
-                      className="form-control-lg"
-                    >
-                      <option value="">Select Role</option>
-                      {roles.map(role => (
-                        <option key={role.value} value={role.value}>
-                          {role.label}
-                        </option>
-                      ))}
-                    </Form.Select>
-                  </Form.Group>
 
-                  <Form.Group className="mb-3">
-                    <Form.Label>Unique ID</Form.Label>
-                    <Form.Control
-                      type="text"
-                      name="uniqueId"
-                      value={formData.uniqueId}
-                      onChange={handleInputChange}
-                      placeholder="Enter your ID"
-                      className="form-control-lg"
-                    />
-                  </Form.Group>
+        {/* Login Form Right Side */}
+        <Col xs={12} lg={5} className="d-flex align-items-center justify-content-center py-5">
+          <div className="glass-panel p-5 text-center position-relative overflow-hidden w-100 mx-3" style={{ maxWidth: '450px', zIndex: 1 }}>
+            
+            {/* Background glowing orbs */}
+            <div className="position-absolute bg-primary rounded-circle blur-3xl opacity-25" style={{ width: '150px', height: '150px', top: '-50px', left: '-50px', filter: 'blur(40px)', zIndex: -1 }}></div>
+            <div className="position-absolute rounded-circle blur-3xl opacity-25" style={{ background: 'var(--accent-secondary)', width: '150px', height: '150px', bottom: '-50px', right: '-50px', filter: 'blur(40px)', zIndex: -1 }}></div>
 
-                  <Form.Group className="mb-3">
-                    <Form.Label>Password</Form.Label>
-                    <div className="position-relative">
-                      <Form.Control
-                        type={showPassword ? 'text' : 'password'}
-                        name="password"
-                        value={formData.password}
-                        onChange={handleInputChange}
-                        placeholder="Enter your password"
-                        className="form-control-lg"
-                      />
-                      <Button
-                        variant="link"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="password-toggle"
-                      >
-                        {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-                      </Button>
-                    </div>
-                  </Form.Group>
+            <div className="mb-4">
+              <div className="d-inline-flex p-3 rounded-circle bg-primary bg-opacity-10 mb-3 border border-primary border-opacity-25 shadow-lg">
+                <CalendarDays size={36} className="text-primary" />
+              </div>
+              <h2 className="text-white fw-bold mb-1">Welcome Back</h2>
+              <p className="text-secondary">Please sign in to continue to PICT Calendar</p>
+            </div>
 
-                  <Button variant="primary" type="submit" className="w-100 btn-lg mb-3">
-                    Login
-                  </Button>
-                </Form>
-              ) : (
-                <Form onSubmit={handlePasswordRecovery}>
-                  <Form.Group className="mb-3">
-                    <Form.Label>Phone Number</Form.Label>
-                    <Form.Control
-                      type="tel"
-                      value={phoneNumber}
-                      onChange={(e) => setPhoneNumber(e.target.value)}
-                      placeholder="Enter your phone number"
-                      className="form-control-lg"
-                    />
-                  </Form.Group>
+            {error && (
+              <Alert variant="danger" className="bg-danger bg-opacity-10 border-danger border-opacity-25 text-danger rounded-3 py-2 text-start fs-6">
+                {error}
+              </Alert>
+            )}
 
-                  <Button variant="primary" type="submit" className="w-100 btn-lg mb-3">
-                    Recover Password
-                  </Button>
-                </Form>
-              )}
+            <Form onSubmit={handleSubmit} className="text-start mt-4">
+              <Form.Group className="mb-3">
+                <Form.Label className="text-secondary fw-semibold mb-2 fs-6">Role</Form.Label>
+                <div className="position-relative">
+                  <User size={18} className="position-absolute text-secondary" style={{ left: '14px', top: '14px' }} />
+                  <Form.Select 
+                    name="role" 
+                    value={credentials.role} 
+                    onChange={handleChange} 
+                    required
+                    className="ps-5 py-2 fs-6"
+                  >
+                    <option value="">Select Role</option>
+                    <option value="admin">Admin</option>
+                    <option value="principal">Principal</option>
+                    <option value="dean">Dean</option>
+                    <option value="hod">HOD</option>
+                    <option value="tnp">TNP</option>
+                    <option value="staff">Staff</option>
+                    <option value="club">Club Representative</option>
+                    <option value="student">Student</option>
+                  </Form.Select>
+                </div>
+              </Form.Group>
 
-              {error && (
-                <Alert variant="danger" className="mt-3">
-                  {error}
-                </Alert>
-              )}
+              <Form.Group className="mb-3">
+                <Form.Label className="text-secondary fw-semibold mb-2 fs-6">Unique ID</Form.Label>
+                <div className="position-relative">
+                  <User size={18} className="position-absolute text-secondary" style={{ left: '14px', top: '14px' }} />
+                  <Form.Control 
+                    type="text" 
+                    name="uniqueId" 
+                    value={credentials.uniqueId} 
+                    onChange={handleChange} 
+                    placeholder="Enter your unique ID" 
+                    required 
+                    className="ps-5 py-2 fs-6"
+                  />
+                </div>
+              </Form.Group>
 
-              {success && (
-                <Alert variant="success" className="mt-3">
-                  {success}
-                </Alert>
-              )}
-            </Card.Body>
-            <Card.Footer className="text-center bg-light">
-              <Button
-                variant="link"
-                onClick={() => {
-                  setShowRecovery(!showRecovery);
-                  setError('');
-                  setSuccess('');
-                }}
+              <Form.Group className="mb-4">
+                <Form.Label className="text-secondary fw-semibold mb-2 fs-6">Password</Form.Label>
+                <div className="position-relative">
+                  <Lock size={18} className="position-absolute text-secondary" style={{ left: '14px', top: '14px' }} />
+                  <Form.Control 
+                    type="password" 
+                    name="password" 
+                    value={credentials.password} 
+                    onChange={handleChange} 
+                    placeholder="Enter your password" 
+                    required 
+                    className="ps-5 py-2 fs-6"
+                  />
+                </div>
+              </Form.Group>
+
+              <button 
+                type="submit" 
+                className="btn-premium w-100 py-2 fs-6 fw-bold mt-2" 
+                disabled={loading}
               >
-                {showRecovery ? 'Back to Login' : 'Forgot Password?'}
-              </Button>
-            </Card.Footer>
-          </Card>
+                {loading ? 'Authenticating...' : (
+                  <>
+                    Sign In <LogIn size={18} />
+                  </>
+                )}
+              </button>
+            </Form>
+          </div>
         </Col>
       </Row>
     </Container>
